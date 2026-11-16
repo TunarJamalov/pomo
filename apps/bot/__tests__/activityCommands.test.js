@@ -50,6 +50,19 @@ describe('Discord Activity commands where the bot is not in the server', () => {
         expect(startStudyTimer).toHaveBeenCalled();
     });
 
+    test('when the DM can\'t be sent (no shared server), the timer still runs, without a card', async () => {
+        const id = queue('study');
+        const c = client();
+        c.dm.send.mockRejectedValue(Object.assign(new Error('Cannot send messages to this user'), { code: 50007 }));
+        await processActivityCommands(c);
+
+        expect(statusOf(id)).toBe('processed_no_dm');
+        const session = db.prepare('SELECT completed, message_id FROM study_sessions WHERE user_id = ?').get(USER);
+        expect(session).toEqual({ completed: 0, message_id: null });
+        // The session runs instead of staying stuck and blocking the next /study
+        expect(startStudyTimer).toHaveBeenCalled();
+    });
+
     test('closed DMs are recorded as their own failure', async () => {
         const id = queue('study');
         await processActivityCommands(client({ dmOpen: false }));

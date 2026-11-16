@@ -220,16 +220,24 @@ async function processActivityCommands(client) {
                         .setEmoji('⏹️')
                 );
                 
+                let cardSent = true;
                 if (channel) {
                     const reply = await channel.send({ content: `<@${cmd.user_id}> Your web timer has started!`, embeds: [embed], components: [row] }).catch(() => null);
-                    if (!reply) {
-                        markActivityCommandProcessed(cmd.id, 'failed_send_error');
-                        continue;
+                    if (reply) {
+                        db.prepare('UPDATE study_sessions SET message_id = ? WHERE id = ?').run(reply.id, sessionId);
+                    } else {
+                        // Bots can only DM people they share a server with. The Activity shows the
+                        // timer itself, so it still runs without a card instead of leaving the
+                        // session stuck (which blocked the user's next /study)
+                        cardSent = false;
                     }
-                    db.prepare('UPDATE study_sessions SET message_id = ? WHERE id = ?').run(reply.id, sessionId);
                 }
                 const session = getActiveSessionForUser(cmd.user_id);
                 if (session) startStudyTimer(client, session, true);
+                if (!cardSent) {
+                    markActivityCommandProcessed(cmd.id, 'processed_no_dm');
+                    continue;
+                }
             }
             
             markActivityCommandProcessed(cmd.id, 'processed');
