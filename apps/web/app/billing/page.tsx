@@ -4,13 +4,13 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import Footer from "@/components/Footer";
 import ProSignInButton from "@/components/site/ProSignInButton";
-import { PRO_TIERS } from "@/lib/billing";
-import { currentSubscription } from "@/lib/epoint";
+import { PASS_DAYS, PRO_TIERS } from "@/lib/billing";
+import { currentPass, currentSubscription } from "@/lib/epoint";
 import { SUPPORT_SERVER_URL } from "@/lib/links";
 
 export const metadata: Metadata = {
   title: "Your plan",
-  description: "See and manage your Pomo Plus or Pomo Pro subscription.",
+  description: "See and manage your Pomo Plus or Pomo Pro plan.",
   robots: { index: false },
 };
 
@@ -24,6 +24,8 @@ const NOTICES: Record<string, { tone: "ok" | "warn"; text: string }> = {
   busy: { tone: "warn", text: "Too many attempts in a short time. Please wait a few minutes and try again." },
   active: { tone: "warn", text: "You already have a plan running. Cancel it below first if you want to switch plans." },
   closed: { tone: "warn", text: "Plans aren't on sale yet." },
+  subscribed: { tone: "warn", text: "You have a subscription running. A 30-day pass can be bought once it has ended." },
+  pro_pass: { tone: "warn", text: "Your Pomo Pro pass still has days left. Pomo Plus can be bought once it ends; another Pro pass adds 30 days now." },
 };
 
 const formatDate = (value: string) =>
@@ -34,6 +36,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const session = await getServerSession(authOptions);
   const discordId = (session?.user as { id?: string } | undefined)?.id;
   const sub = discordId ? currentSubscription(discordId) : null;
+  const pass = discordId && !sub ? currentPass(discordId) : null;
 
   const checkout = typeof params.checkout === "string" ? NOTICES[params.checkout] : undefined;
   const notice = checkout
@@ -63,6 +66,23 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             <div className="panel mt-10 p-7 md:p-10">
               <p className="text-[15px] text-[var(--site-fg-2)]">Sign in with Discord to see your Pomo plan.</p>
               <ProSignInButton label="Sign in with Discord" className="btn btn-tomato mt-6" callbackUrl="/billing" />
+            </div>
+          ) : pass ? (
+            <div className="panel mt-10 p-7 md:p-10">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2 className="text-[22px] font-medium tracking-[-0.02em] text-[var(--site-fg)]">{PRO_TIERS[pass.plan].name}</h2>
+                <span className="font-mono text-[12px] uppercase tracking-[0.08em] text-[var(--site-muted)]">{PASS_DAYS}-day pass</span>
+              </div>
+              <dl className="mt-6 divide-y divide-[var(--site-line)] border-y border-[var(--site-line)] text-[14px]">
+                <Row label="Plan ends" value={formatDate(pass.expires_at)} />
+                <Row label="Renewal" value="None, nothing more is charged" />
+              </dl>
+              <p className="mt-6 text-[14px] leading-relaxed text-[var(--site-muted)]">
+                Want more time? Another pass adds {PASS_DAYS} days to the end of this one, or choose a monthly plan once it ends.
+              </p>
+              <Link href="/pricing#pricing" className="btn btn-tomato mt-6">
+                Get more time
+              </Link>
             </div>
           ) : !sub ? (
             <div className="panel mt-10 p-7 md:p-10">

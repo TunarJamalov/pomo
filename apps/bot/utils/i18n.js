@@ -14646,6 +14646,48 @@ Object.assign(Messages['ar'], {
     "activityInstallButton": "أضف إلى حسابي"
 });
 
+// 30-day pass (services/billingProcessor.js, utils/premiumManager.js)
+Object.assign(Messages['en'], {
+    "epointPassActivatedDm": "🎉 **{plan} is active until {until}!** Thank you for supporting Pomo 🍅\n\nYour perks are on now; see them with `/premium perks`. This is a 30-day pass: nothing renews and your card isn't saved. Want more time? Another pass adds 30 days, or choose a monthly plan at https://pomofocus.online/pricing",
+    "epointPassEndedDm": "⏳ **Your 30-day Pomo pass has ended.**\n\nYour perks are paused, but your XP, streak and garden are all safe. Get another pass or a monthly plan any time at https://pomofocus.online/pricing"
+});
+Object.assign(Messages['es'], {
+    "epointPassActivatedDm": "🎉 **¡{plan} está activo hasta el {until}!** Gracias por apoyar a Pomo 🍅\n\nTus ventajas ya están activas; míralas con `/premium perks`. Es un pase de 30 días: no se renueva y tu tarjeta no se guarda. ¿Quieres más tiempo? Otro pase añade 30 días, o elige un plan mensual en https://pomofocus.online/pricing",
+    "epointPassEndedDm": "⏳ **Tu pase de Pomo de 30 días ha terminado.**\n\nTus ventajas están en pausa, pero tu XP, tu racha y tu jardín están a salvo. Consigue otro pase o un plan mensual cuando quieras en https://pomofocus.online/pricing"
+});
+Object.assign(Messages['fr'], {
+    "epointPassActivatedDm": "🎉 **{plan} est actif jusqu’au {until} !** Merci de soutenir Pomo 🍅\n\nTes avantages sont activés ; vois-les avec `/premium perks`. C’est un pass de 30 jours : rien ne se renouvelle et ta carte n’est pas enregistrée. Besoin de plus de temps ? Un autre pass ajoute 30 jours, ou choisis un forfait mensuel sur https://pomofocus.online/pricing",
+    "epointPassEndedDm": "⏳ **Ton pass Pomo de 30 jours est terminé.**\n\nTes avantages sont en pause, mais ton XP, ta série et ton jardin sont en sécurité. Prends un autre pass ou un forfait mensuel quand tu veux sur https://pomofocus.online/pricing"
+});
+Object.assign(Messages['pt-BR'], {
+    "epointPassActivatedDm": "🎉 **{plan} está ativo até {until}!** Obrigado por apoiar o Pomo 🍅\n\nSuas vantagens já estão ativas; veja-as com `/premium perks`. É um passe de 30 dias: nada é renovado e seu cartão não fica salvo. Quer mais tempo? Outro passe adiciona 30 dias, ou escolha um plano mensal em https://pomofocus.online/pricing",
+    "epointPassEndedDm": "⏳ **Seu passe Pomo de 30 dias terminou.**\n\nSuas vantagens estão pausadas, mas seu XP, sua sequência e seu jardim estão seguros. Pegue outro passe ou um plano mensal quando quiser em https://pomofocus.online/pricing"
+});
+Object.assign(Messages['ru'], {
+    "epointPassActivatedDm": "🎉 **{plan} активен до {until}!** Спасибо, что поддерживаешь Pomo 🍅\n\nБонусы уже включены, посмотреть их можно через `/premium perks`. Это пропуск на 30 дней: ничего не продлевается, и карта не сохраняется. Нужно больше времени? Ещё один пропуск добавит 30 дней, или выбери месячный план на https://pomofocus.online/pricing",
+    "epointPassEndedDm": "⏳ **Твой 30-дневный пропуск Pomo закончился.**\n\nБонусы приостановлены, но твои XP, серия и сад в сохранности. Возьми новый пропуск или месячный план в любое время на https://pomofocus.online/pricing"
+});
+Object.assign(Messages['tr'], {
+    "epointPassActivatedDm": "🎉 **{plan} {until} tarihine kadar aktif!** Pomo'yu desteklediğin için teşekkürler 🍅\n\nAvantajların şimdi açık; `/premium perks` ile görebilirsin. Bu 30 günlük bir pass: hiçbir şey yenilenmez ve kartın kaydedilmez. Daha fazla süre mi istersin? Yeni bir pass 30 gün ekler ya da https://pomofocus.online/pricing adresinden aylık bir plan seç",
+    "epointPassEndedDm": "⏳ **30 günlük Pomo pass'in sona erdi.**\n\nAvantajların duraklatıldı, ama XP, seri ve bahçen güvende. İstediğin zaman https://pomofocus.online/pricing adresinden yeni bir pass ya da aylık plan alabilirsin"
+});
+Object.assign(Messages['az'], {
+    "epointPassActivatedDm": "🎉 **{plan} {until} tarixinədək aktivdir!** Pomo-ya dəstək verdiyin üçün təşəkkürlər 🍅\n\nÜstünlüklərin artıq açıqdır, onları `/premium perks` ilə görə bilərsən. Bu, 30 günlük pass-dır: heç nə yenilənmir və kartın yadda saxlanmır. Daha çox vaxt istəyirsən? Yeni pass 30 gün əlavə edir, ya da https://pomofocus.online/pricing ünvanında aylıq plan seç",
+    "epointPassEndedDm": "⏳ **30 günlük Pomo pass-ın bitdi.**\n\nÜstünlüklərin dayandırıldı, amma XP-n, seriyan və bağın qorunur. İstədiyin vaxt https://pomofocus.online/pricing ünvanında yeni pass və ya aylıq plan götürə bilərsən"
+});
+Object.assign(Messages['ja'], {
+    "epointPassActivatedDm": "🎉 **{plan}は{until}まで有効です！** Pomoを応援してくれてありがとう 🍅\n\n特典はすでに有効です。`/premium perks` で確認できます。これは30日パスです。自動更新はなく、カードも保存されません。もっと使いたい場合は、もう1枚のパスで30日追加するか、https://pomofocus.online/pricing で月額プランを選んでください",
+    "epointPassEndedDm": "⏳ **30日間のPomoパスが終了しました。**\n\n特典は一時停止中ですが、XP・ストリーク・庭はすべて安全です。新しいパスや月額プランはいつでも https://pomofocus.online/pricing で入手できます"
+});
+Object.assign(Messages['ko'], {
+    "epointPassActivatedDm": "🎉 **{plan}이(가) {until}까지 활성화되었어요!** Pomo를 응원해 줘서 고마워요 🍅\n\n혜택이 지금 켜졌어요. `/premium perks`로 확인할 수 있어요. 30일 패스라서 자동 갱신되지 않고 카드도 저장되지 않아요. 더 필요하면 패스를 하나 더 사서 30일을 추가하거나 https://pomofocus.online/pricing 에서 월간 플랜을 선택하세요",
+    "epointPassEndedDm": "⏳ **30일 Pomo 패스가 끝났어요.**\n\n혜택은 일시 중지되었지만 XP, 연속 기록, 정원은 모두 안전해요. 언제든 https://pomofocus.online/pricing 에서 새 패스나 월간 플랜을 받을 수 있어요"
+});
+Object.assign(Messages['ar'], {
+    "epointPassActivatedDm": "🎉 **{plan} مفعّل حتى {until}!** شكرًا لدعمك Pomo 🍅\n\nمزاياك مفعّلة الآن؛ اطّلع عليها عبر `/premium perks`. هذا تصريح لمدة 30 يومًا: لا يتجدد شيء ولا تُحفظ بطاقتك. تريد وقتًا أطول؟ تصريح آخر يضيف 30 يومًا، أو اختر خطة شهرية من https://pomofocus.online/pricing",
+    "epointPassEndedDm": "⏳ **انتهى تصريح Pomo لمدة 30 يومًا.**\n\nمزاياك متوقفة مؤقتًا، لكن XP وسلسلتك وحديقتك بأمان. احصل على تصريح جديد أو خطة شهرية في أي وقت من https://pomofocus.online/pricing"
+});
+
 module.exports = {
     SupportedLanguages,
     normalizeLanguage,

@@ -7,12 +7,12 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import Footer from "@/components/Footer";
 import ProSignInButton from "@/components/site/ProSignInButton";
 import { SUPPORT_SERVER_URL } from "@/lib/links";
-import { PRO_TIERS, type ProTier } from "@/lib/billing";
-import { canBuy, currentSubscription, epointConfigured } from "@/lib/epoint";
+import { PASS_DAYS, PRO_TIERS, type ProTier } from "@/lib/billing";
+import { canBuy, currentPass, currentSubscription, epointConfigured, type ActivePass } from "@/lib/epoint";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Pomo Plus (2.49 AZN/month) and Pomo Pro (3.49 AZN/month) unlock extra features in the Pomo Discord bot: 2x water, a bigger garden, more habits, streak shields, advanced stats and 24/7 lofi radio.",
+  description: "Pomo Plus (2.49 AZN/month) and Pomo Pro (3.49 AZN/month), or a one-off 30-day pass, unlock extra features in the Pomo Discord bot: 2x water, a bigger garden, more habits, streak shields, advanced stats and 24/7 lofi radio.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -27,12 +27,12 @@ const FREE_FEATURES = [
 ];
 
 const FAQ = [
-  ["What do I get?", "A subscription for your Discord account. The plan's features unlock in the Pomo bot and on the dashboard for as long as the subscription is active."],
+  ["What do I get?", "A plan for your Discord account: a monthly or yearly subscription, or a 30-day pass you pay for once. The plan's features unlock in the Pomo bot and on the dashboard for as long as it is active."],
   ["Plus or Pro?", "Plus is for growing faster: more water, a second daily reward, a bigger garden and 10 habits. Pro adds streak recovery, insights into when you study best, lofi radio for your voice channel and 15 habits."],
   ["Does paying change the leaderboard?", "No. Leaderboards rank focus minutes, and paid plans never add minutes. Plus and Pro make your garden grow faster; they don't move you up."],
-  ["How do I cancel?", "Open pomofocus.online/billing (or run /premium status in Discord) and press Cancel. Nothing more is charged and you keep your plan until the end of the period you paid for."],
+  ["How do I cancel?", "Open pomofocus.online/billing (or run /premium status in Discord) and press Cancel. Nothing more is charged and you keep your plan until the end of the period you paid for. A 30-day pass has nothing to cancel: it simply ends."],
   ["Which currency?", "Plans are charged in Azerbaijani manat (AZN) through Epoint, a payment provider licensed by the Central Bank of Azerbaijan. The manat is fixed to the US dollar at 1.70, so 2.49 AZN is about $1.46 and 3.49 AZN about $2.05. If your card is in another currency, your bank converts the amount and may add a foreign card fee."],
-  ["Does it renew?", "Yes, every month or year on the same card, until you cancel. You can see the next payment date on your billing page."],
+  ["Does it renew?", "Monthly and yearly plans renew on the same card until you cancel; your billing page shows the next payment date. The 30-day pass is paid once, doesn't save your card and never renews. Another pass adds 30 more days."],
   ["Refunds", "Every payment has a 14-day money-back guarantee: ask within 14 days for a full refund, no questions asked."],
 ];
 
@@ -54,6 +54,7 @@ export default async function PricingPage() {
   const salesOpen = epointConfigured() && process.env.PRO_SALES_OPEN === "true";
   const buyer = discordId ? canBuy(discordId) : false;
   const current = discordId ? currentSubscription(discordId) : null;
+  const pass = discordId && !current ? currentPass(discordId) : null;
   const faq = salesOpen ? [FAQ[0], TRIAL_FAQ, ...FAQ.slice(1)] : FAQ;
 
   return (
@@ -65,8 +66,8 @@ export default async function PricingPage() {
             Pomo stays free. Plus and Pro make it go further.
           </h1>
           <p className="mt-6 max-w-[600px] text-[17px] leading-relaxed text-[var(--site-muted)]">
-            Two optional plans for your Discord account, monthly or yearly. The timers, voice tracking, garden and
-            stats stay free for everyone.
+            Two optional plans for your Discord account: monthly, yearly or a 30-day pass that never renews. The
+            timers, voice tracking, garden and stats stay free for everyone.
           </p>
         </div>
       </section>
@@ -98,6 +99,9 @@ export default async function PricingPage() {
                 <p className="mt-2 text-[14px] text-[var(--site-muted)]">
                   about {p.usdMonthly} · or {p.yearly} a year ({p.yearlyPerMonth} a month)
                 </p>
+                <p className="mt-1 text-[14px] text-[var(--site-muted)]">
+                  or {p.pass} for {PASS_DAYS} days, paid once, no renewal
+                </p>
                 <ul className="mt-8 border-t border-[var(--site-line)]">
                   {p.perks.map(([title, detail]) => (
                     <li key={title} className="flex items-baseline justify-between gap-4 border-b border-[var(--site-line)] py-2.5">
@@ -110,8 +114,9 @@ export default async function PricingPage() {
                   ))}
                 </ul>
               </div>
-              <BuyArea tier={p.tier} name={p.name} monthly={p.monthly} yearly={p.yearly}
-                signedIn={Boolean(discordId)} salesOpen={salesOpen} canBuy={buyer} currentPlan={current?.plan ?? null} />
+              <BuyArea tier={p.tier} name={p.name} monthly={p.monthly} yearly={p.yearly} pass={p.pass}
+                signedIn={Boolean(discordId)} salesOpen={salesOpen} canBuy={buyer} currentPlan={current?.plan ?? null}
+                activePass={pass} />
             </div>
           ))}
         </div>
@@ -174,10 +179,13 @@ export default async function PricingPage() {
   );
 }
 
-/** The bottom of a plan card: monthly / yearly buttons, sign-in, or "coming soon". */
-function BuyArea({ tier, name, monthly, yearly, signedIn, salesOpen, canBuy, currentPlan }: {
-  tier: ProTier; name: string; monthly: string; yearly: string;
-  signedIn: boolean; salesOpen: boolean; canBuy: boolean; currentPlan: ProTier | null;
+const formatDate = (value: string) =>
+  new Date(`${value.replace(" ", "T")}Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** The bottom of a plan card: monthly / yearly / 30-day pass buttons, sign-in, or "coming soon". */
+function BuyArea({ tier, name, monthly, yearly, pass, signedIn, salesOpen, canBuy, currentPlan, activePass }: {
+  tier: ProTier; name: string; monthly: string; yearly: string; pass: string;
+  signedIn: boolean; salesOpen: boolean; canBuy: boolean; currentPlan: ProTier | null; activePass: ActivePass | null;
 }) {
   if (currentPlan) {
     return (
@@ -186,17 +194,31 @@ function BuyArea({ tier, name, monthly, yearly, signedIn, salesOpen, canBuy, cur
       </Link>
     );
   }
+  // Plus would replace the Pro days left on a pass (the checkout refuses it too)
+  if (canBuy && tier === "plus" && activePass?.plan === "pro") {
+    return <span className="btn btn-outline w-full opacity-60">Available after your Pro pass ends</span>;
+  }
   if (canBuy) {
     return (
-      <form action="/api/billing/epoint/checkout" method="post" className="grid gap-2 sm:grid-cols-2">
-        <input type="hidden" name="plan" value={tier} />
-        <button type="submit" name="cycle" value="monthly" className="btn btn-tomato w-full">
-          {monthly} / month
-        </button>
-        <button type="submit" name="cycle" value="yearly" className="btn btn-outline w-full">
-          {yearly} / year
-        </button>
-      </form>
+      <div>
+        {activePass?.plan === tier && (
+          <p className="mb-3 text-[13px] text-[var(--site-muted)]">
+            Your pass runs until {formatDate(activePass.expires_at)}. Another one adds {PASS_DAYS} days.
+          </p>
+        )}
+        <form action="/api/billing/epoint/checkout" method="post" className="grid gap-2 sm:grid-cols-2">
+          <input type="hidden" name="plan" value={tier} />
+          <button type="submit" name="cycle" value="monthly" className="btn btn-tomato w-full">
+            {monthly} / month
+          </button>
+          <button type="submit" name="cycle" value="yearly" className="btn btn-outline w-full">
+            {yearly} / year
+          </button>
+          <button type="submit" name="cycle" value="pass" className="btn btn-outline w-full sm:col-span-2">
+            {pass} · {PASS_DAYS} days, no renewal
+          </button>
+        </form>
+      </div>
     );
   }
   if (salesOpen && !signedIn) {

@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { ensureSqliteSchema } from '@/lib/sqlite';
-import { PRO_TIERS, type BillingCycle, type ProTier } from '@/lib/billing';
+import { PRO_TIERS, isProTier, type BillingCycle, type ProTier } from '@/lib/billing';
 
 /**
  * Epoint (epoint.az) on the website: starting a checkout and checking callbacks.
@@ -134,24 +134,42 @@ export function currentSubscription(discordId: string): EpointSubscription | nul
   `).get(discordId) as EpointSubscription | undefined) ?? null;
 }
 
+export type ActivePass = { plan: ProTier; expires_at: string };
+
+/** The user's running 30-day pass, if their plan currently comes from one. */
+export function currentPass(discordId: string): ActivePass | null {
+  try {
+    const row = epointDb().prepare(`
+      SELECT plan_key, expires_at FROM premium_entitlements
+      WHERE user_id = ? AND status = 'active' AND provider_ref LIKE 'epoint-pass:%' AND expires_at > datetime('now')
+    `).get(discordId) as { plan_key: string; expires_at: string } | undefined;
+    return row && isProTier(row.plan_key) ? { plan: row.plan_key, expires_at: row.expires_at } : null;
+  } catch {
+    // premium_entitlements is created by the bot, so a fresh database may not have it yet
+    return null;
+  }
+}
+
 /**
- * Creates the order and asks Epoint for a payment page that also saves the card
- * for renewals. Returns the URL to send the buyer to.
+ * Creates the order and asks Epoint for a payment page. Subscriptions use the
+ * page that also saves the card for renewals; a 30-day pass is an ordinary
+ * one-off payment (/api/1/request) and saves nothing. Returns the URL to send the buyer to.
  */
 export async function startCheckout(discordId: string, plan: ProTier, cycle: BillingCycle, language: 'az' | 'en' | 'ru') {
   const tier = PRO_TIERS[plan];
   const amount = tier.amount[cycle];
+  const isPass = cycle === 'pass';
   const orderId = `pomo-${randomUUID()}`;
   const db = epointDb();
-  db.prepare('INSERT INTO epoint_orders (order_id, discord_id, plan, cycle, amount) VALUES (?, ?, ?, ?, ?)')
-    .run(orderId, discordId, plan, cycle, amount);
+  db.prepare('INSERT INTO epoint_orders (order_id, discord_id, plan, cycle, amount, kind) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(orderId, discordId, plan, cycle, amount, isPass ? 'pass' : 'first');
 
-  const reply = await post('/api/1/card-registration-with-pay', {
+  const reply = await post(isPass ? '/api/1/request' : '/api/1/card-registration-with-pay', {
     language,
     order_id: orderId,
     amount,
     currency: 'AZN',
-    description: `${tier.name} (${cycle === 'yearly' ? 'yearly' : 'monthly'})`,
+    description: `${tier.name} (${isPass ? '30-day pass' : cycle === 'yearly' ? 'yearly' : 'monthly'})`,
     success_redirect_url: `${siteUrl()}/billing?checkout=success`,
     error_redirect_url: `${siteUrl()}/billing?checkout=failed`,
   });

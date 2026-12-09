@@ -5,7 +5,9 @@ const { buyButtons, checkoutConfigured, manageUrl } = require('../utils/billing'
 const { triggerUpsell } = require('../utils/upsellManager');
 
 const USER = '100000000000000001';
-const NOW = new Date(Date.UTC(2026, 9, 15, 12));
+// Far in the future: plan expiry is checked against SQLite's real clock, so a past NOW
+// would make every granted plan look expired already
+const NOW = new Date(Date.UTC(2099, 9, 15, 12));
 
 beforeAll(() => initDatabase());
 beforeEach(() => {
@@ -49,10 +51,10 @@ describe('first payment', () => {
         order('o1');
         const out = applyPaymentResult(paid('o1'), NOW);
         expect(out).toMatchObject({ change: 'activated', plan: 'pro', userId: USER });
-        expect(subscription()).toMatchObject({ plan: 'pro', cycle: 'monthly', amount: '3.49', card_id: 'card_abc', status: 'active', current_period_end: '2026-11-15 12:00:00' });
+        expect(subscription()).toMatchObject({ plan: 'pro', cycle: 'monthly', amount: '3.49', card_id: 'card_abc', status: 'active', current_period_end: '2099-11-15 12:00:00' });
         expect(getPremiumEntitlement(USER)).toMatchObject({ status: 'active', source: 'epoint', plan_key: 'pro' });
         // period end + 3 days grace
-        expect(expiry().toISOString()).toBe('2026-11-18T12:00:00.000Z');
+        expect(expiry().toISOString()).toBe('2099-11-18T12:00:00.000Z');
         expect(db.prepare('SELECT streak_shields_remaining AS n FROM users WHERE discord_id = ?').get(USER).n).toBe(3);
     });
 
@@ -60,7 +62,7 @@ describe('first payment', () => {
         order('o1', { plan: 'plus', cycle: 'yearly', amount: '19.99' });
         applyPaymentResult(paid('o1', { amount: '19.99' }), NOW);
         expect(getPremiumEntitlement(USER).plan_key).toBe('plus');
-        expect(subscription().current_period_end).toBe('2027-10-15 12:00:00');
+        expect(subscription().current_period_end).toBe('2100-10-15 12:00:00');
         expect(db.prepare('SELECT streak_shields_remaining AS n FROM users WHERE discord_id = ?').get(USER).n).toBe(0);
     });
 
@@ -79,6 +81,77 @@ describe('first payment', () => {
         order('o2');
         expect(applyPaymentResult(paid('o2', { amount: 0.01 }), NOW).change).toBe('mismatch');
         expect(getPremiumEntitlement(USER)?.status).not.toBe('active');
+    });
+});
+
+describe('30-day pass', () => {
+    const { expiryDmKey } = require('../utils/premiumManager');
+    const pass = (orderId, plan = 'pro') => order(orderId, { plan, cycle: 'pass', amount: plan === 'pro' ? '3.99' : '2.99' });
+    const passPaid = (orderId, plan = 'pro') => paid(orderId, { amount: plan === 'pro' ? 3.99 : 2.99, card_id: undefined });
+    const shields = () => db.prepare('SELECT streak_shields_remaining AS n FROM users WHERE discord_id = ?').get(USER).n;
+
+    test('gives the plan for exactly 30 days, with no subscription and nothing to renew', async () => {
+        pass('p1');
+        const out = applyPaymentResult(passPaid('p1'), NOW);
+
+        expect(out).toMatchObject({ change: 'pass_activated', plan: 'pro', userId: USER });
+        expect(expiry().toISOString()).toBe(later(30).toISOString());
+        expect(getPremiumEntitlement(USER)).toMatchObject({ status: 'active', source: 'epoint', plan_key: 'pro', provider_ref: 'epoint-pass:p1' });
+        expect(subscription()).toBeUndefined();
+        expect(db.prepare('SELECT status FROM epoint_orders WHERE order_id = ?').get('p1').status).toBe('success');
+        expect(shields()).toBe(3);
+        // Nothing is ever charged for a pass
+        const charge = jest.fn();
+        await renewDue(later(31), charge);
+        expect(charge).not.toHaveBeenCalled();
+    });
+
+    test('a second pass starts when the first one ends; the same callback twice adds nothing', () => {
+        pass('p1', 'plus');
+        applyPaymentResult(passPaid('p1', 'plus'), NOW);
+        pass('p2', 'plus');
+        applyPaymentResult(passPaid('p2', 'plus'), later(10));
+        applyPaymentResult(passPaid('p2', 'plus'), later(10));
+
+        expect(expiry().toISOString()).toBe(later(60).toISOString());
+        expect(getPremiumEntitlement(USER).plan_key).toBe('plus');
+        expect(shields()).toBe(0);
+    });
+
+    test('a Plus pass never turns a running Pro pass into Plus', () => {
+        pass('p1', 'pro');
+        applyPaymentResult(passPaid('p1', 'pro'), NOW);
+        pass('p2', 'plus');
+        applyPaymentResult(passPaid('p2', 'plus'), later(5));
+
+        expect(getPremiumEntitlement(USER).plan_key).toBe('pro');
+        expect(expiry().toISOString()).toBe(later(60).toISOString());
+    });
+
+    test('a pass bought during a free trial starts now instead of after it', () => {
+        grantPremium({ userId: USER, durationDays: 7, grantedBy: 'TRIAL', source: 'trial', planKey: 'pro' });
+        pass('p1', 'plus');
+        applyPaymentResult(passPaid('p1', 'plus'), NOW);
+        expect(getPremiumEntitlement(USER)).toMatchObject({ plan_key: 'plus', provider_ref: 'epoint-pass:p1' });
+    });
+
+    test('a subscription that ends never takes away a paid pass', async () => {
+        db.prepare(`
+            INSERT INTO epoint_subscriptions (discord_id, plan, cycle, amount, card_id, status, current_period_end, cancel_at_period_end)
+            VALUES (?, 'plus', 'monthly', '2.49', 'card_abc', 'active', ?, 1)
+        `).run(USER, '2099-10-16 12:00:00');
+        pass('p1');
+        applyPaymentResult(passPaid('p1'), NOW);
+
+        const outcomes = await renewDue(later(2), jest.fn());
+        expect(outcomes[0].result).toMatch(/canceled/);
+        expect(getPremiumEntitlement(USER)).toMatchObject({ status: 'active', provider_ref: 'epoint-pass:p1' });
+    });
+
+    test('a pass that ends gets its own DM, pointing to the pricing page', () => {
+        expect(expiryDmKey('epoint', 'epoint-pass:p1')).toBe('epointPassEndedDm');
+        expect(expiryDmKey('epoint', 'epoint:7')).toBe('premiumExpiryDm');
+        expect(expiryDmKey('trial', null)).toBe('proTrialEndedDm');
     });
 });
 
@@ -102,8 +175,8 @@ describe('renewals', () => {
         const [out] = await renewDue(later(31), ok);
         expect(ok).toHaveBeenCalledWith(expect.objectContaining({ cardId: 'card_abc', amount: '3.49' }));
         expect(out.change).toBe('renewed');
-        expect(subscription().current_period_end).toBe('2026-12-15 12:00:00');
-        expect(expiry().toISOString()).toBe('2026-12-18T12:00:00.000Z');
+        expect(subscription().current_period_end).toBe('2099-12-15 12:00:00');
+        expect(expiry().toISOString()).toBe('2099-12-18T12:00:00.000Z');
     });
 
     test('a declined card is retried daily and the plan ends after the third failure', async () => {
@@ -123,7 +196,7 @@ describe('renewals', () => {
         subscribe();
         await renewDue(later(31), declined);
         await renewDue(later(32), ok);
-        expect(subscription()).toMatchObject({ status: 'active', failed_attempts: 0, current_period_end: '2026-12-15 12:00:00' });
+        expect(subscription()).toMatchObject({ status: 'active', failed_attempts: 0, current_period_end: '2099-12-15 12:00:00' });
     });
 
     test('a cancelled subscription is not charged and its plan ends with the period', async () => {
@@ -145,7 +218,7 @@ describe('renewals', () => {
         expect(ok).not.toHaveBeenCalled();
         // The callback arrives and settles it
         expect(applyPaymentResult({ order_id: pending.order_id, status: 'success', amount: 3.49 }, later(31.2)).change).toBe('renewed');
-        expect(subscription().current_period_end).toBe('2026-12-15 12:00:00');
+        expect(subscription().current_period_end).toBe('2099-12-15 12:00:00');
     });
 
     test('cancelling never touches Pro that was granted by hand', async () => {

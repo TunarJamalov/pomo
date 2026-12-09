@@ -10,11 +10,15 @@ const crypto = require('crypto');
 
 const BASE_URL = 'https://epoint.az';
 
-// Plan prices in AZN, as strings so they go over the wire exactly
+// Plan prices in AZN, as strings so they go over the wire exactly.
+// `pass` is a one-off 30 days: paid once, no saved card, no renewal.
 const EPOINT_PRICES = {
-    plus: { monthly: '2.49', yearly: '19.99' },
-    pro: { monthly: '3.49', yearly: '26.99' },
+    plus: { monthly: '2.49', yearly: '19.99', pass: '2.99' },
+    pro: { monthly: '3.49', yearly: '26.99', pass: '3.99' },
 };
+
+// premium_entitlements.provider_ref of a plan that came from a pass (not a subscription)
+const PASS_REF = 'epoint-pass:';
 
 function priceFor(plan, cycle) {
     return EPOINT_PRICES[plan]?.[cycle] || null;
@@ -76,6 +80,7 @@ function chargeSavedCard({ cardId, orderId, amount, description, language = 'en'
 
 module.exports = {
     EPOINT_PRICES,
+    PASS_REF,
     priceFor,
     sign,
     encode,

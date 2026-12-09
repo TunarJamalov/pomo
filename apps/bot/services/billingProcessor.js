@@ -15,6 +15,9 @@
  *
  * Every order is applied at most once (epoint_orders.status), whichever of the
  * callback and the direct reply arrives first.
+ *
+ * 30-day pass (cycle 'pass'): a one-off payment without a saved card. It grants the
+ * plan for 30 days and nothing renews; the expiry job tells the user when it ends.
  */
 const { db, getPremiumEntitlement, extendPremiumUntil } = require('../utils/database');
 const { revokeProAccess, isFullPro } = require('../utils/premiumManager');
@@ -26,6 +29,8 @@ const PROVIDER = 'epoint';
 const SOURCE = 'epoint';
 const GRANTED_BY = 'EPOINT';
 const GRACE_DAYS = 3;
+const PASS_DAYS = 30;
+const { PASS_REF } = epoint;
 const MAX_ATTEMPTS = 3;
 const HOUR_MS = 3600000;
 const QUEUE_POLL_MS = 15 * 1000;
@@ -48,29 +53,55 @@ function addPeriod(date, cycle) {
 
 function revokeIfOurs(userId, note) {
     const ent = getPremiumEntitlement(userId);
-    if (ent?.status === 'active' && ent.source === SOURCE) {
+    // A paid pass is not the subscription's to take away
+    if (ent?.status === 'active' && ent.source === SOURCE && !String(ent.provider_ref || '').startsWith(PASS_REF)) {
         revokeProAccess(userId, GRANTED_BY, note);
         return true;
     }
     return false;
 }
 
-function grantPlan(userId, plan, periodEnd, subId) {
+function grantEntitlement({ userId, plan, until, providerRef, note }) {
     const wasFullPro = isFullPro(userId);
-    extendPremiumUntil({
-        userId,
-        until: new Date(periodEnd.getTime() + GRACE_DAYS * 86400000),
-        grantedBy: GRANTED_BY,
-        source: SOURCE,
-        providerRef: `epoint:${subId}`,
-        note: `Epoint subscription #${subId}`,
-        planKey: plan,
-    });
+    extendPremiumUntil({ userId, until, grantedBy: GRANTED_BY, source: SOURCE, providerRef, note, planKey: plan });
     // Streak shields come with Pro only
     if (plan === 'pro' && !wasFullPro) {
         db.prepare('UPDATE users SET streak_shields_remaining = ?, pro_shields_month = ? WHERE discord_id = ?')
             .run(PRO_STREAK_SHIELDS, new Date().toISOString().slice(0, 7), userId);
     }
+}
+
+function grantPlan(userId, plan, periodEnd, subId) {
+    grantEntitlement({
+        userId,
+        plan,
+        until: new Date(periodEnd.getTime() + GRACE_DAYS * 86400000),
+        providerRef: `epoint:${subId}`,
+        note: `Epoint subscription #${subId}`,
+    });
+}
+
+/**
+ * A 30-day pass: paid once, no subscription, nothing renews. A pass bought while
+ * another pass runs starts when that one ends, and a running Pro pass is never
+ * turned into Plus (the website doesn't sell Plus then either).
+ */
+function applyPass(order, result, now) {
+    return db.transaction(() => {
+        const userId = order.discord_id;
+        const ent = getPremiumEntitlement(userId);
+        const stacking = ent?.status === 'active' && String(ent.provider_ref || '').startsWith(PASS_REF);
+        const start = stacking ? new Date(Math.max(now.getTime(), fromSql(ent.expires_at).getTime())) : now;
+        const until = new Date(start.getTime() + PASS_DAYS * 86400000);
+        const plan = stacking && ent.plan_key === 'pro' ? 'pro' : order.plan;
+
+        db.prepare(`
+            UPDATE epoint_orders SET status = 'success', transaction_id = ?, result = 'paid', updated_at = datetime('now')
+            WHERE order_id = ?
+        `).run(result.transaction || null, order.order_id);
+        grantEntitlement({ userId, plan, until, providerRef: `${PASS_REF}${order.order_id}`, note: `Epoint 30-day pass ${order.order_id}` });
+        return { result: `${plan} pass until ${until.toISOString()} (order ${order.order_id})`, userId, change: 'pass_activated', plan, until };
+    })();
 }
 
 /**
@@ -98,6 +129,8 @@ function applyPaymentResult(result, now = new Date()) {
             .run(`amount ${result.amount} != ${order.amount}`, orderId);
         return { result: `order ${orderId} paid ${result.amount}, expected ${order.amount}: not applied`, userId, change: 'mismatch' };
     }
+
+    if (order.cycle === 'pass') return applyPass(order, result, now);
 
     return db.transaction(() => {
         let subId = order.subscription_id;
@@ -238,6 +271,10 @@ async function notify(client, outcome) {
         require('../utils/premiumCheck').syncPremiumRole(client, userId, true).catch(() => {});
         await dm('epointActivatedDm', { plan: planName(outcome.plan) });
         await log(`💰 New ${planEmoji(outcome.plan)} ${outcome.plan === 'pro' ? 'Pomo Pro' : 'Pomo Plus'}: <@${userId}>`);
+    } else if (change === 'pass_activated') {
+        require('../utils/premiumCheck').syncPremiumRole(client, userId, true).catch(() => {});
+        await dm('epointPassActivatedDm', { plan: planName(outcome.plan), until: `<t:${Math.floor(outcome.until.getTime() / 1000)}:D>` });
+        await log(`💰 New ${planEmoji(outcome.plan)} ${outcome.plan === 'pro' ? 'Pomo Pro' : 'Pomo Plus'} 30-day pass: <@${userId}>`);
     } else if (change === 'renewed') {
         await log(`🔁 Renewed ${planEmoji(outcome.plan)} ${outcome.plan === 'pro' ? 'Pomo Pro' : 'Pomo Plus'}: <@${userId}>`);
     } else if (change === 'payment_failed') {

@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { isBillingCycle, isProTier } from '@/lib/billing';
-import { canBuy, currentSubscription, siteUrl, startCheckout } from '@/lib/epoint';
+import { canBuy, currentPass, currentSubscription, siteUrl, startCheckout } from '@/lib/epoint';
 import { rateLimit } from '@/lib/rateLimit';
 
 /**
- * Starts a Pomo Plus / Pro checkout from the pricing page form (plan + cycle)
- * and sends the signed-in buyer to Epoint's payment page.
+ * Starts a Pomo Plus / Pro checkout from the pricing page form (plan + cycle:
+ * monthly, yearly or a one-off 30-day pass) and sends the signed-in buyer to
+ * Epoint's payment page.
  */
 function pageLanguage(acceptLanguage: string | null): 'az' | 'en' | 'ru' {
   const first = (acceptLanguage || '').split(',')[0]?.trim().slice(0, 2).toLowerCase();
@@ -36,8 +37,13 @@ export async function POST(request: Request) {
   if (!canBuy(discordId)) return back('/pricing?checkout=closed#pricing');
   if (!rateLimit(`epoint-checkout:${discordId}`, 5, 10 * 60_000)) return back('/billing?checkout=busy');
 
-  // One running subscription at a time; a cancelled one can be replaced by a new plan
+  // Plus would replace a Pro pass that still has days left
+  if (plan === 'plus' && currentPass(discordId)?.plan === 'pro') return back('/billing?checkout=pro_pass');
+
+  // One running subscription at a time; a cancelled one can be replaced by a new plan.
+  // A pass would only overlap a subscription, so it waits until that has ended.
   const current = currentSubscription(discordId);
+  if (cycle === 'pass' && current) return back('/billing?checkout=subscribed');
   if (current && !current.cancel_at_period_end) return back('/billing?checkout=active');
 
   try {

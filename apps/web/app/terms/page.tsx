@@ -55,13 +55,13 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-4">6. Pomo Plus and Pomo Pro subscriptions</h2>
+            <h2 className="text-xl font-bold text-white mb-4">6. Pomo Plus and Pomo Pro plans</h2>
             <p>
-              Pomo Plus (2.49 AZN per month or 19.99 AZN per year) and Pomo Pro (3.49 AZN per month or 26.99 AZN per year) are optional software subscriptions that unlock extra features in Pomo for the Discord account they were bought for. Prices are in Azerbaijani manat (AZN); if your card is in another currency, your bank converts the amount and may add its own fee. Subscriptions renew automatically on the same card until cancelled. You can cancel any time at{" "}
+              Pomo Plus (2.49 AZN per month or 19.99 AZN per year) and Pomo Pro (3.49 AZN per month or 26.99 AZN per year) are optional software subscriptions that unlock extra features in Pomo for the Discord account they were bought for. Each plan is also sold as a 30-day pass (2.99 AZN for Pomo Plus, 3.99 AZN for Pomo Pro): it is paid once, does not save your card and does not renew; buying another pass adds 30 days. Prices are in Azerbaijani manat (AZN); if your card is in another currency, your bank converts the amount and may add its own fee. Subscriptions renew automatically on the same card until cancelled. You can cancel any time at{" "}
               <Link href="/billing" className="underline underline-offset-4">pomofocus.online/billing</Link> or with <code>/premium status</code> in Discord; your plan stays active until the end of the period you paid for. Plans are not transferable. We may change the perks included in a plan; existing subscribers will be told in advance about price changes.
             </p>
             <p className="mt-3">
-              The seller is {LEGAL_NAME}. Payments are processed by Epoint (epoint.az), a payment institution licensed by the Central Bank of the Republic of Azerbaijan. You enter your card details on Epoint&apos;s payment page; we never see or store your full card number. Epoint keeps the card as a token so that renewals can be charged.
+              The seller is {LEGAL_NAME}. Payments are processed by Epoint (epoint.az), a payment institution licensed by the Central Bank of the Republic of Azerbaijan. You enter your card details on Epoint&apos;s payment page; we never see or store your full card number. For subscriptions, Epoint keeps the card as a token so that renewals can be charged; a 30-day pass does not save the card.
             </p>
             <p className="mt-3">
               <strong>Refunds:</strong> every payment comes with a 14-day money-back guarantee. See our{" "}
