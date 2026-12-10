@@ -43,6 +43,8 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
   {
     title: "Legal",
     links: [
+      { label: "About us", href: "/about" },
+      { label: "Contact", href: "/contact" },
       { label: "Privacy", href: "/privacy" },
       { label: "Terms", href: "/terms" },
       { label: "Refunds", href: "/refunds" },

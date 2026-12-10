@@ -41,3 +41,7 @@ export const TIKTOK_URL = "https://www.tiktok.com/@pomo.study";
 export const LEGAL_NAME = "Azedev";
 
 export const CONTACT_EMAIL = "jamalovtunar@gmail.com";
+
+// Shown on /contact only when set (the payment provider asks for them; never invent them)
+export const CONTACT_PHONE: string = "";
+export const CONTACT_ADDRESS: string = "";
