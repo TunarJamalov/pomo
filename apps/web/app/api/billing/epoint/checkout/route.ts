@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { isBillingCycle, isProTier } from '@/lib/billing';
-import { canBuy, currentPass, currentSubscription, siteUrl, startCheckout } from '@/lib/epoint';
+import { canBuy, currentGift, currentPass, currentSubscription, siteUrl, startCheckout } from '@/lib/epoint';
 import { rateLimit } from '@/lib/rateLimit';
 
 /**
@@ -39,6 +39,10 @@ export async function POST(request: Request) {
 
   // Plus would replace a Pro pass that still has days left
   if (plan === 'plus' && currentPass(discordId)?.plan === 'pro') return back('/billing?checkout=pro_pass');
+
+  // During a free plan given by hand only a pass of the same level or higher, which starts when it ends
+  const gift = currentGift(discordId);
+  if (gift && (cycle !== 'pass' || (plan === 'plus' && gift.pro))) return back('/billing?checkout=gift');
 
   // One running subscription at a time; a cancelled one can be replaced by a new plan.
   // A pass would only overlap a subscription, so it waits until that has ended.

@@ -1,4 +1,4 @@
-const { initDatabase, db, getOrCreateUser, grantPremium, getPremiumEntitlement } = require('../utils/database');
+const { initDatabase, db, getOrCreateUser, grantPremium, getPremiumEntitlement, extendPremiumUntil } = require('../utils/database');
 const { addPeriod, applyPaymentResult, renewDue } = require('../services/billingProcessor');
 const { sign, encode, verifyAndDecode } = require('../utils/epoint');
 const { buyButtons, checkoutConfigured, manageUrl } = require('../utils/billing');
@@ -133,6 +133,28 @@ describe('30-day pass', () => {
         pass('p1', 'plus');
         applyPaymentResult(passPaid('p1', 'plus'), NOW);
         expect(getPremiumEntitlement(USER)).toMatchObject({ plan_key: 'plus', provider_ref: 'epoint-pass:p1' });
+    });
+
+    test('a Plus pass never takes away a free Pro plan given by hand: the payment is held for a refund', () => {
+        extendPremiumUntil({ userId: USER, until: later(100), grantedBy: 'ADMIN', source: 'manual_beta', planKey: 'pro' });
+        pass('p1', 'plus');
+        const out = applyPaymentResult(passPaid('p1', 'plus'), NOW);
+
+        expect(out).toMatchObject({ change: 'held', userId: USER });
+        expect(getPremiumEntitlement(USER)).toMatchObject({ plan_key: 'pro', source: 'manual_beta', provider_ref: null });
+        expect(expiry().toISOString()).toBe(later(100).toISOString());
+        expect(db.prepare('SELECT status FROM epoint_orders WHERE order_id = ?').get('p1').status).toBe('review');
+    });
+
+    test('a pass bought during a free plan of the same level starts when that plan ends', () => {
+        extendPremiumUntil({ userId: USER, until: later(100), grantedBy: 'ADMIN', source: 'manual_beta', planKey: 'pro_beta' });
+        pass('p1', 'pro');
+        const out = applyPaymentResult(passPaid('p1', 'pro'), NOW);
+
+        expect(out).toMatchObject({ change: 'pass_activated', plan: 'pro' });
+        expect(out.until.toISOString()).toBe(later(130).toISOString());
+        expect(expiry().toISOString()).toBe(later(130).toISOString());
+        expect(getPremiumEntitlement(USER)).toMatchObject({ plan_key: 'pro', provider_ref: 'epoint-pass:p1' });
     });
 
     test('a subscription that ends never takes away a paid pass', async () => {

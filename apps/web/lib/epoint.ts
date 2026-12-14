@@ -150,6 +150,25 @@ export function currentPass(discordId: string): ActivePass | null {
   }
 }
 
+export type FreePlan = { plan: string; pro: boolean; expires_at: string };
+
+/**
+ * A free plan given by hand (beta testers, campaigns) that is still running; trials and
+ * Epoint plans don't count. A user has one plan, so only passes that wait for it are sold then
+ * (apps/bot/services/billingProcessor.js applyPass holds anything else for a refund).
+ */
+export function currentGift(discordId: string): FreePlan | null {
+  try {
+    const row = epointDb().prepare(`
+      SELECT plan_key, expires_at FROM premium_entitlements
+      WHERE user_id = ? AND status = 'active' AND source NOT IN ('epoint', 'trial') AND expires_at > datetime('now')
+    `).get(discordId) as { plan_key: string; expires_at: string } | undefined;
+    return row ? { plan: row.plan_key, pro: row.plan_key === "pro" || row.plan_key === "pro_beta", expires_at: row.expires_at } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Creates the order and asks Epoint for a payment page. Subscriptions use the
  * page that also saves the card for renewals; a 30-day pass is an ordinary

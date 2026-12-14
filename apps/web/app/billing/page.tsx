@@ -26,6 +26,7 @@ const NOTICES: Record<string, { tone: "ok" | "warn"; text: string }> = {
   closed: { tone: "warn", text: "Plans aren't on sale yet." },
   subscribed: { tone: "warn", text: "You have a subscription running. A 30-day pass can be bought once it has ended." },
   pro_pass: { tone: "warn", text: "Your Pomo Pro pass still has days left. Pomo Plus can be bought once it ends; another Pro pass adds 30 days now." },
+  gift: { tone: "warn", text: "You have a free plan running. Until it ends you can only add a 30-day pass of the same plan or higher; it starts when the free plan ends." },
 };
 
 const formatDate = (value: string) =>

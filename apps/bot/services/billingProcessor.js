@@ -39,6 +39,12 @@ const RENEW_POLL_MS = 10 * 60 * 1000;
 const toSql = date => date.toISOString().slice(0, 19).replace('T', ' ');
 const fromSql = value => new Date(`${String(value).replace(' ', 'T')}Z`);
 
+// Plans given by hand (beta testers, campaigns): neither bought through Epoint nor a trial (utils/proTrial.js)
+const TRIAL_SOURCE = 'trial';
+const isGift = ent => ent.source !== SOURCE && ent.source !== TRIAL_SOURCE;
+const PLAN_RANK = { plus: 1, pro: 2, pro_beta: 2 };
+const planRank = plan => PLAN_RANK[plan] || 0;
+
 /** One month or one year later, keeping the day of month where it exists (31 Jan → 28/29 Feb). */
 function addPeriod(date, cycle) {
     const d = new Date(date);
@@ -90,7 +96,24 @@ function applyPass(order, result, now) {
     return db.transaction(() => {
         const userId = order.discord_id;
         const ent = getPremiumEntitlement(userId);
-        const stacking = ent?.status === 'active' && String(ent.provider_ref || '').startsWith(PASS_REF);
+        const running = ent?.status === 'active' && Boolean(ent.expires_at) && fromSql(ent.expires_at) > now;
+        const gift = running && isGift(ent);
+
+        // A user has one plan row: a Plus pass can't wait under a free Pro plan without taking
+        // Pro away, so the payment is held for a refund (the website doesn't sell it then either)
+        if (gift && planRank(ent.plan_key) > planRank(order.plan)) {
+            db.prepare(`
+                UPDATE epoint_orders SET status = 'review', transaction_id = ?, result = ?, updated_at = datetime('now')
+                WHERE order_id = ?
+            `).run(result.transaction || null, `paid; held: ${ent.plan_key} plan until ${ent.expires_at}`, order.order_id);
+            return {
+                result: `order ${order.order_id} paid during a ${ent.plan_key} plan until ${ent.expires_at}: held for a refund`,
+                userId, change: 'held',
+            };
+        }
+
+        // Another pass, or a free plan given by hand: the new 30 days start when it ends
+        const stacking = running && (gift || String(ent.provider_ref || '').startsWith(PASS_REF));
         const start = stacking ? new Date(Math.max(now.getTime(), fromSql(ent.expires_at).getTime())) : now;
         const until = new Date(start.getTime() + PASS_DAYS * 86400000);
         const plan = stacking && ent.plan_key === 'pro' ? 'pro' : order.plan;
@@ -284,6 +307,8 @@ async function notify(client, outcome) {
         require('../utils/premiumCheck').syncPremiumRole(client, userId, false).catch(() => {});
         await dm('premiumExpiryDm');
         await log(`📉 Plan ended: <@${userId}> (${outcome.result})`);
+    } else if (change === 'held') {
+        await log(`🚨 Epoint pass paid by <@${userId}> while they have a higher free plan; nothing was applied, refund it: ${outcome.result}`);
     } else if (change === 'mismatch') {
         await log(`🚨 Epoint payment with an unexpected amount for <@${userId}>: ${outcome.result}`);
     }

@@ -8,7 +8,7 @@ import LangSwitch, { type SiteLang } from "@/components/site/LangSwitch";
 import ProSignInButton from "@/components/site/ProSignInButton";
 import { SUPPORT_SERVER_URL } from "@/lib/links";
 import { PASS_DAYS, PRO_TIERS, PRO_TIERS_AZ, type ProTier } from "@/lib/billing";
-import { canBuy, currentPass, currentSubscription, epointConfigured, type ActivePass } from "@/lib/epoint";
+import { canBuy, currentGift, currentPass, currentSubscription, epointConfigured, type ActivePass, type FreePlan } from "@/lib/epoint";
 
 type Tier = (typeof PRO_TIERS)[ProTier];
 
@@ -56,7 +56,9 @@ const COPY = {
     yourPlan: "Your plan · manage",
     managePlan: "Manage your plan",
     afterProPass: "Available after your Pro pass ends",
+    afterFreePro: "Available after your free Pro plan ends",
     passRunsUntil: (date: string) => `Your pass runs until ${date}. Another one adds ${PASS_DAYS} days.`,
+    giftRunsUntil: (date: string) => `Your free plan runs until ${date}. A pass adds ${PASS_DAYS} days after it.`,
     monthButton: "/ month",
     yearButton: "/ year",
     passButton: `${PASS_DAYS} days, no renewal`,
@@ -104,7 +106,9 @@ const COPY = {
     yourPlan: "Sizin planınız · idarə et",
     managePlan: "Planı idarə et",
     afterProPass: "Pro paketiniz bitdikdən sonra mümkündür",
+    afterFreePro: "Pulsuz Pro planınız bitdikdən sonra mümkündür",
     passRunsUntil: (date: string) => `Paketiniz ${date} tarixinədək aktivdir. Yeni paket ${PASS_DAYS} gün əlavə edir.`,
+    giftRunsUntil: (date: string) => `Pulsuz planınız ${date} tarixinədək aktivdir. Paket ondan sonra ${PASS_DAYS} gün əlavə edir.`,
     monthButton: "/ ay",
     yearButton: "/ il",
     passButton: `${PASS_DAYS} gün, yenilənmir`,
@@ -128,6 +132,7 @@ export default async function PricingView({ lang }: { lang: SiteLang }) {
   const buyer = discordId ? canBuy(discordId) : false;
   const current = discordId ? currentSubscription(discordId) : null;
   const pass = discordId && !current ? currentPass(discordId) : null;
+  const gift = discordId && !current ? currentGift(discordId) : null;
   const faq = salesOpen ? [t.faq[0], t.trialFaq, ...t.faq.slice(1)] : t.faq;
 
   return (
@@ -181,7 +186,7 @@ export default async function PricingView({ lang }: { lang: SiteLang }) {
               </div>
               <BuyArea t={t} lang={lang} tier={p.tier} name={p.name} monthly={p.monthly} yearly={p.yearly} pass={p.pass}
                 signedIn={Boolean(discordId)} salesOpen={salesOpen} canBuy={buyer} currentPlan={current?.plan ?? null}
-                activePass={pass} />
+                activePass={pass} gift={gift} />
             </div>
           ))}
         </div>
@@ -247,9 +252,10 @@ const formatDate = (value: string, locale: string) =>
   new Date(`${value.replace(" ", "T")}Z`).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** The bottom of a plan card: monthly / yearly / 30-day pass buttons, sign-in, or "coming soon". */
-function BuyArea({ t, lang, tier, name, monthly, yearly, pass, signedIn, salesOpen, canBuy, currentPlan, activePass }: {
+function BuyArea({ t, lang, tier, name, monthly, yearly, pass, signedIn, salesOpen, canBuy, currentPlan, activePass, gift }: {
   t: Copy; lang: SiteLang; tier: ProTier; name: string; monthly: string; yearly: string; pass: string;
   signedIn: boolean; salesOpen: boolean; canBuy: boolean; currentPlan: ProTier | null; activePass: ActivePass | null;
+  gift: FreePlan | null;
 }) {
   if (currentPlan) {
     return (
@@ -262,6 +268,10 @@ function BuyArea({ t, lang, tier, name, monthly, yearly, pass, signedIn, salesOp
   if (canBuy && tier === "plus" && activePass?.plan === "pro") {
     return <span className="btn btn-outline w-full opacity-60">{t.afterProPass}</span>;
   }
+  // A free plan given by hand: only a pass that waits for it (the checkout and the bot refuse the rest)
+  if (canBuy && tier === "plus" && gift?.pro) {
+    return <span className="btn btn-outline w-full opacity-60">{t.afterFreePro}</span>;
+  }
   if (canBuy) {
     return (
       <div>
@@ -270,17 +280,26 @@ function BuyArea({ t, lang, tier, name, monthly, yearly, pass, signedIn, salesOp
             {t.passRunsUntil(formatDate(activePass.expires_at, t.dateLocale))}
           </p>
         )}
+        {gift && (
+          <p className="mb-3 text-[13px] text-[var(--site-muted)]">
+            {t.giftRunsUntil(formatDate(gift.expires_at, t.dateLocale))}
+          </p>
+        )}
         <form action="/api/billing/epoint/checkout" method="post" className="grid gap-2 sm:grid-cols-2">
           <input type="hidden" name="plan" value={tier} />
           {/* Opens Epoint's payment page in the same language as this page */}
           <input type="hidden" name="lang" value={lang} />
-          <button type="submit" name="cycle" value="monthly" className="btn btn-tomato w-full">
-            {monthly} {t.monthButton}
-          </button>
-          <button type="submit" name="cycle" value="yearly" className="btn btn-outline w-full">
-            {yearly} {t.yearButton}
-          </button>
-          <button type="submit" name="cycle" value="pass" className="btn btn-outline w-full sm:col-span-2">
+          {!gift && (
+            <>
+              <button type="submit" name="cycle" value="monthly" className="btn btn-tomato w-full">
+                {monthly} {t.monthButton}
+              </button>
+              <button type="submit" name="cycle" value="yearly" className="btn btn-outline w-full">
+                {yearly} {t.yearButton}
+              </button>
+            </>
+          )}
+          <button type="submit" name="cycle" value="pass" className={`btn w-full sm:col-span-2 ${gift ? "btn-tomato" : "btn-outline"}`}>
             {pass} · {t.passButton}
           </button>
         </form>
