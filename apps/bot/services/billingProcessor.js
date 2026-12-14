@@ -137,6 +137,7 @@ function applyPaymentResult(result, now = new Date()) {
     if (!order) return { result: `unknown order ${orderId || '-'}` };
     const userId = order.discord_id;
     if (order.status === 'success') return { result: `order ${orderId} already applied`, userId };
+    if (order.status === 'refunded') return { result: `order ${orderId} was refunded`, userId };
 
     if (result.status !== 'success') {
         db.prepare(`
@@ -359,4 +360,63 @@ function startBillingProcessor(client) {
     console.log(`[Billing] Epoint processor started (renewals ${epoint.configured() ? 'on' : 'off: EPOINT keys missing'}).`);
 }
 
-module.exports = { addPeriod, applyPaymentResult, renewDue, processQueue, startBillingProcessor };
+/** Takes back the 30 days a refunded pass added; passes stack, so it shortens the running one. */
+function takeBackPass(order, now) {
+    const userId = order.discord_id;
+    const ent = getPremiumEntitlement(userId);
+    if (!(ent?.status === 'active' && String(ent.provider_ref || '').startsWith(PASS_REF))) {
+        return { result: `order ${order.order_id} refunded; no pass was running`, userId };
+    }
+    const until = new Date(fromSql(ent.expires_at).getTime() - PASS_DAYS * 86400000);
+    if (until <= now) {
+        revokeProAccess(userId, GRANTED_BY, `refund ${order.order_id}`);
+        return { result: `order ${order.order_id} refunded; pass removed`, userId, change: 'refunded' };
+    }
+    db.prepare("UPDATE premium_entitlements SET expires_at = ?, updated_at = datetime('now') WHERE user_id = ?").run(toSql(until), userId);
+    return { result: `order ${order.order_id} refunded; pass now ends ${until.toISOString()}`, userId };
+}
+
+/** Ends the subscription a refunded payment belonged to, and the plan it gave (Refund Policy). */
+function takeBackSubscription(order) {
+    const userId = order.discord_id;
+    const sub = order.subscription_id ? db.prepare('SELECT * FROM epoint_subscriptions WHERE id = ?').get(order.subscription_id) : null;
+    if (sub && ['active', 'past_due'].includes(sub.status)) {
+        db.prepare("UPDATE epoint_subscriptions SET status = 'refunded', next_attempt_at = NULL, updated_at = datetime('now') WHERE id = ?").run(sub.id);
+    }
+    const ent = getPremiumEntitlement(userId);
+    if (sub && ent?.status === 'active' && ent.provider_ref === `epoint:${sub.id}`) {
+        revokeProAccess(userId, GRANTED_BY, `refund ${order.order_id}`);
+        return { result: `order ${order.order_id} refunded; subscription #${sub.id} and its plan ended`, userId, change: 'refunded' };
+    }
+    return { result: `order ${order.order_id} refunded; subscription #${sub?.id ?? '-'} ended, its plan was no longer running`, userId };
+}
+
+const reverseWithEpoint = ({ transaction, amount }) =>
+    epoint.post('/api/1/reverse', { language: 'en', transaction, amount: Number(amount), currency: 'AZN' });
+
+/**
+ * Refunds a paid order in full through Epoint's reverse API, then takes back what it gave:
+ * a pass loses its 30 days, a subscription payment ends the subscription and its plan.
+ * Nothing changes here unless Epoint confirms the reverse. Used by scripts/ops (owner only).
+ */
+async function refundOrder(orderId, { reverse = reverseWithEpoint, now = new Date() } = {}) {
+    const order = db.prepare('SELECT * FROM epoint_orders WHERE order_id = ?').get(orderId);
+    if (!order) throw new Error(`unknown order ${orderId}`);
+    if (!['success', 'review'].includes(order.status)) throw new Error(`order ${orderId} is '${order.status}', not a paid order`);
+    if (!order.transaction_id) throw new Error(`order ${orderId} has no Epoint transaction id`);
+
+    const reply = await reverse({ transaction: order.transaction_id, amount: order.amount });
+    if (reply?.status !== 'success') {
+        throw new Error(`Epoint did not reverse ${order.transaction_id}: ${reply?.message || reply?.status || 'no answer'} (trace ${reply?.trace_id || '-'})`);
+    }
+
+    return db.transaction(() => {
+        db.prepare("UPDATE epoint_orders SET status = 'refunded', result = ?, updated_at = datetime('now') WHERE order_id = ?")
+            .run(`refunded ${order.amount} AZN (was ${order.status}); trace ${reply.trace_id || '-'}`, orderId);
+        // A held payment gave nothing
+        if (order.status === 'review') return { result: `order ${orderId} refunded; it had given nothing`, userId: order.discord_id };
+        return order.cycle === 'pass' ? takeBackPass(order, now) : takeBackSubscription(order);
+    })();
+}
+
+module.exports = { addPeriod, applyPaymentResult, refundOrder, renewDue, processQueue, startBillingProcessor };

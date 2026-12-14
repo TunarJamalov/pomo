@@ -285,3 +285,55 @@ describe('buying from Discord', () => {
         expect(reply).not.toHaveBeenCalled();
     });
 });
+
+describe('refunds', () => {
+    const { refundOrder } = require('../services/billingProcessor');
+    const ok = jest.fn(async () => ({ status: 'success', trace_id: 't1' }));
+    const orderRow = id => db.prepare('SELECT * FROM epoint_orders WHERE order_id = ?').get(id);
+    const pass = (id, plan = 'plus') => {
+        order(id, { plan, cycle: 'pass', amount: plan === 'pro' ? '3.99' : '2.99' });
+        applyPaymentResult(paid(id, { amount: plan === 'pro' ? 3.99 : 2.99, card_id: undefined }), NOW);
+    };
+    beforeEach(() => ok.mockClear());
+
+    test('a refunded pass is taken away, and a later callback for it changes nothing', async () => {
+        pass('p1');
+        const out = await refundOrder('p1', { reverse: ok, now: later(2) });
+
+        expect(ok).toHaveBeenCalledWith({ transaction: 'te_p1', amount: '2.99' });
+        expect(out.change).toBe('refunded');
+        expect(orderRow('p1').status).toBe('refunded');
+        expect(getPremiumEntitlement(USER).status).not.toBe('active');
+        expect(applyPaymentResult(paid('p1', { amount: 2.99 }), later(3)).result).toMatch(/was refunded/);
+        expect(getPremiumEntitlement(USER).status).not.toBe('active');
+    });
+
+    test('refunding one of two stacked passes takes back only its 30 days', async () => {
+        pass('p1');
+        pass('p2');
+        await refundOrder('p2', { reverse: ok, now: later(1) });
+        expect(getPremiumEntitlement(USER).status).toBe('active');
+        expect(expiry().toISOString()).toBe(later(30).toISOString());
+    });
+
+    test('a refunded subscription payment ends the subscription and its plan', async () => {
+        order('s1');
+        applyPaymentResult(paid('s1'), NOW);
+        await refundOrder('s1', { reverse: ok, now: later(1) });
+
+        expect(subscription().status).toBe('refunded');
+        expect(getPremiumEntitlement(USER).status).not.toBe('active');
+    });
+
+    test('nothing changes when Epoint does not confirm the reverse; unpaid orders are refused', async () => {
+        pass('p1');
+        const declined = jest.fn(async () => ({ status: 'failed', message: 'too late' }));
+        await expect(refundOrder('p1', { reverse: declined })).rejects.toThrow(/too late/);
+        expect(orderRow('p1').status).toBe('success');
+        expect(getPremiumEntitlement(USER).status).toBe('active');
+
+        order('n1');
+        await expect(refundOrder('n1', { reverse: ok })).rejects.toThrow(/not a paid order/);
+        expect(ok).not.toHaveBeenCalled();
+    });
+});
