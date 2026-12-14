@@ -22,6 +22,12 @@ const PAGES: Array<{ path: string; priority: number; changeFrequency: "weekly" |
   { path: "/refunds", priority: 0.2, changeFrequency: "yearly" },
   { path: "/privacy", priority: 0.2, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.2, changeFrequency: "yearly" },
+  { path: "/az/pricing", priority: 0.3, changeFrequency: "monthly" },
+  { path: "/az/about", priority: 0.2, changeFrequency: "yearly" },
+  { path: "/az/contact", priority: 0.2, changeFrequency: "yearly" },
+  { path: "/az/refunds", priority: 0.1, changeFrequency: "yearly" },
+  { path: "/az/privacy", priority: 0.1, changeFrequency: "yearly" },
+  { path: "/az/terms", priority: 0.1, changeFrequency: "yearly" },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

@@ -47,6 +47,35 @@ export const PRO_TIERS = {
 } as const;
 
 export type ProTier = keyof typeof PRO_TIERS;
+
+/** Azerbaijani pitch and perks for /az/pricing; same order and meaning as PRO_TIERS above. */
+export const PRO_TIERS_AZ: Record<ProTier, { pitch: string; perks: ReadonlyArray<readonly [string, string]> }> = {
+  plus: {
+    pitch: "Daha sürətli inkişaf edin. Hər gün bağ və tapşırıqlarla məşğul olanlar üçün.",
+    perks: [
+      ["2x su", "Hər fokus sessiyasında: tək, komanda və səsli kanalda"],
+      ["2-ci gündəlik mükafat", "/daily premium: +5 💧 və 5–8 meyvə"],
+      ["Daha yaxşı tapşırıqlar", "+50% su, hər birinə 2 meyvə"],
+      ["Daha böyük bağ", "6 əvəzinə 8 sahə"],
+      ["Daha çox vərdiş", "5 əvəzinə 10 vərdiş"],
+      ["Öz üslubunuz", "/proprofile rəngi və nişanı, təkmilləşdirmə mesajları olmadan"],
+    ],
+  },
+  pro: {
+    pitch: "Seriyanızı heç vaxt itirməyin və ən yaxşı nə vaxt oxuduğunuzu bilin.",
+    perks: [
+      ["Plus-dakı hər şey", "Plus-ın bütün üstünlükləri"],
+      ["Seriyanın bərpası", "/streak recover qırılmış seriyanı 30 gündə bir dəfə qaytarır, üstəlik ayda 3 Streak Shield"],
+      ["Şəxsi təhlillər", "/stats-da ən yaxşı oxu saatınız, həftəlik ritminiz və trend, üstəlik /mygoal və /dataexport"],
+      ["24/7 lofi radio", "/lofi səsli kanalınızdakı hər kəs üçün çalır"],
+      ["Pomo köməkçisi", "Ən yaxşı saatınızda, imtahanlardan əvvəl və uzun fasilədən sonra xatırlatmalar"],
+      ["15 vərdiş", "İzləyə biləcəyiniz ən çox vərdiş"],
+      ["Sessiya kartı mövzuları", "Sessiya tamamlandı kartı üçün 7 görünüş"],
+      ["Limitsiz personalar", "/persona-nı istədiyiniz vaxt dəyişin"],
+      ["Prioritet dəstək", "Dəstək serverində"],
+    ],
+  },
+};
 /** `pass` = 30 days, paid once, no saved card, no renewal. */
 export type BillingCycle = "monthly" | "yearly" | "pass";
 

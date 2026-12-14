@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import Footer from "@/components/Footer";
+import LangSwitch from "@/components/site/LangSwitch";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description: "What data the Pomo Discord bot and pomofocus.online store and how it is used.",
-  alternates: { canonical: "/privacy" },
+  alternates: { canonical: "/privacy", languages: { en: "/privacy", az: "/az/privacy" } },
 };
 
 export default function PrivacyPage() {
   return (
     <main className="site min-h-screen">
       <div className="site-container max-w-[760px] pb-24 pt-28 md:pt-36">
+        <LangSwitch current="en" en="/privacy" az="/az/privacy" />
         <p className="kicker mb-6">Legal · Last updated October 2026</p>
         <h1 className="site-heading mb-12 text-[clamp(36px,5vw,56px)]">Privacy Policy</h1>
 

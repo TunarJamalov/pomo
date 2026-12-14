@@ -47,7 +47,9 @@ export async function POST(request: Request) {
   if (current && !current.cancel_at_period_end) return back('/billing?checkout=active');
 
   try {
-    const paymentPage = await startCheckout(discordId, plan, cycle, pageLanguage(request.headers.get('accept-language')));
+    // The /az/pricing form sends lang=az; otherwise follow the browser
+    const language = form?.get('lang') === 'az' ? 'az' : pageLanguage(request.headers.get('accept-language'));
+    const paymentPage = await startCheckout(discordId, plan, cycle, language);
     return NextResponse.redirect(paymentPage, 303);
   } catch (err) {
     console.error('[BILLING]', err instanceof Error ? err.message : err);

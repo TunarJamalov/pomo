@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Footer from "@/components/Footer";
+import LangSwitch from "@/components/site/LangSwitch";
 import { CONTACT_EMAIL, LEGAL_NAME } from "@/lib/links";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
   description: "Terms of Service for the Pomo Discord bot, website and desktop app.",
-  alternates: { canonical: "/terms" },
+  alternates: { canonical: "/terms", languages: { en: "/terms", az: "/az/terms" } },
 };
 
 export default function TermsPage() {
   return (
     <main className="site min-h-screen">
       <div className="site-container max-w-[760px] pb-24 pt-28 md:pt-36">
-        <p className="kicker mb-6">Legal · Last updated October 2026</p>
+        <LangSwitch current="en" en="/terms" az="/az/terms" />
+        <p className="kicker mb-6">Legal · Last updated December 2026</p>
         <h1 className="site-heading mb-12 text-[clamp(36px,5vw,56px)]">Terms of Service</h1>
 
         <div className="space-y-10 border-t border-[var(--site-line)] pt-10 text-[15px] leading-relaxed text-[var(--site-muted)] [&_h2]:mb-3 [&_h2]:text-[18px] [&_h2]:font-medium [&_h2]:tracking-[-0.01em] [&_h2]:text-[var(--site-fg)] [&_strong]:text-[var(--site-fg-2)]">

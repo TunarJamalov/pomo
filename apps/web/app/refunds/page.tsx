@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
 import Footer from "@/components/Footer";
+import LangSwitch from "@/components/site/LangSwitch";
 import { CONTACT_EMAIL, LEGAL_NAME, SUPPORT_SERVER_URL } from "@/lib/links";
 
 export const metadata: Metadata = {
   title: "Refund Policy",
   description: "Pomo Plus and Pomo Pro come with a 14-day money-back guarantee on every payment.",
-  alternates: { canonical: "/refunds" },
+  alternates: { canonical: "/refunds", languages: { en: "/refunds", az: "/az/refunds" } },
 };
 
 export default function RefundsPage() {
   return (
     <main className="site min-h-screen">
       <div className="site-container max-w-[760px] pb-24 pt-28 md:pt-36">
+        <LangSwitch current="en" en="/refunds" az="/az/refunds" />
         <p className="kicker mb-6">Legal · Last updated October 2026</p>
         <h1 className="site-heading mb-12 text-[clamp(36px,5vw,56px)]">Refund Policy</h1>
 

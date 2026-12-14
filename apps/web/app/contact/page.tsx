@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Footer from "@/components/Footer";
+import LangSwitch from "@/components/site/LangSwitch";
 import { CONTACT_ADDRESS, CONTACT_EMAIL, CONTACT_PHONE, LEGAL_NAME, SUPPORT_SERVER_URL } from "@/lib/links";
 
 export const metadata: Metadata = {
   title: "Contact",
   description: "How to reach the Pomo team: email, phone and the Discord support server.",
-  alternates: { canonical: "/contact" },
+  alternates: { canonical: "/contact", languages: { en: "/contact", az: "/az/contact" } },
 };
 
 export default function ContactPage() {
@@ -24,6 +25,7 @@ export default function ContactPage() {
   return (
     <main className="site min-h-screen">
       <div className="site-container max-w-[760px] pb-24 pt-28 md:pt-36">
+        <LangSwitch current="en" en="/contact" az="/az/contact" />
         <p className="kicker mb-6">Company</p>
         <h1 className="site-heading mb-12 text-[clamp(36px,5vw,56px)]">Contact</h1>
 
