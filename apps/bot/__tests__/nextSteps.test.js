@@ -26,11 +26,13 @@ beforeEach(() => {
         getOrCreateSettings(id);
     });
     db.prepare("UPDATE settings SET comeback_reminder = 0, comeback_reminded_at = NULL WHERE user_id LIKE '3300%'").run();
-    db.prepare("UPDATE users SET last_session_at = NULL, streak = 0 WHERE discord_id LIKE '3300%'").run();
+    // Long-time users unless a test says otherwise: the first week changes the card and the reminder
+    db.prepare("UPDATE users SET last_session_at = NULL, streak = 0, created_at = '2026-01-01 00:00:00' WHERE discord_id LIKE '3300%'").run();
 });
 
 describe('session-complete next steps', () => {
     test('the card offers again, garden and the reminder until it is on', () => {
+        db.prepare("UPDATE users SET created_at = '2026-01-01 00:00:00' WHERE discord_id = ?").run(OWNER);
         const session = { id: 42, user_id: OWNER, duration: 25 };
         expect(ids(buildNextStepsRow(session, 'en'))).toEqual(['next_again_42', 'next_garden', 'next_remind']);
         setComebackReminder(OWNER, true);
@@ -102,6 +104,56 @@ describe('user-install offer after an Activity timer in DMs', () => {
         // An Activity start from another day doesn't count
         activityStart(REMINDED, '2026-11-08 09:59:40');
         expect(takeActivityInstallOffer({ user_id: REMINDED, guild_id: null, started_at: started }, 'en', '123')).toBeNull();
+    });
+});
+
+describe('first week', () => {
+    const studied = (userId, at) => db.prepare('UPDATE users SET last_session_at = ?, streak = 1 WHERE discord_id = ?').run(at, userId);
+    const joined = (userId, at) => db.prepare('UPDATE users SET created_at = ? WHERE discord_id = ?').run(at, userId);
+    const due = now => takeDueComebackReminders(now).filter(r => r.userId.startsWith('3300'));
+    beforeEach(() => {
+        db.prepare("DELETE FROM user_onboarding WHERE user_id LIKE '3300%' AND tip_key IN ('comeback_auto', 'comeback_off')").run();
+        db.prepare("UPDATE settings SET reminders_enabled = 1 WHERE user_id LIKE '3300%'").run();
+    });
+
+    test('a new user sees the reminder first and green; after a week it goes back to the end', () => {
+        joined(OWNER, new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 19).replace('T', ' '));
+        const row = buildNextStepsRow({ id: 7, user_id: OWNER, duration: 25 }, 'en');
+        expect(ids(row)).toEqual(['next_remind', 'next_again_7', 'next_garden']);
+        expect(row.components[0].data.style).toBe(3);
+
+        joined(OWNER, '2026-01-01 00:00:00');
+        expect(ids(buildNextStepsRow({ id: 7, user_id: OWNER, duration: 25 }, 'en'))).toEqual(['next_again_7', 'next_garden', 'next_remind']);
+    });
+
+    test('one reminder without opting in during the first week, never a second', () => {
+        joined(OTHER, '2026-10-20 12:00:00');
+        studied(OTHER, '2026-10-22 18:00:00');
+        expect(due('2026-10-23 15:00:00')).toEqual([expect.objectContaining({ userId: OTHER, auto: true })]);
+
+        studied(OTHER, '2026-10-23 18:00:00');
+        expect(due('2026-10-24 15:00:00')).toEqual([]);
+    });
+
+    test('no first-week reminder after a week, with notifications off, or after pressing Stop', async () => {
+        joined(OTHER, '2026-10-01 12:00:00');
+        studied(OTHER, '2026-10-22 18:00:00');
+        expect(due('2026-10-23 15:00:00')).toEqual([]);
+
+        joined(OTHER, '2026-10-20 12:00:00');
+        db.prepare('UPDATE settings SET reminders_enabled = 0 WHERE user_id = ?').run(OTHER);
+        expect(due('2026-10-23 15:00:00')).toEqual([]);
+
+        db.prepare('UPDATE settings SET reminders_enabled = 1 WHERE user_id = ?').run(OTHER);
+        await handleNextStepButton(button(OTHER, 'next_remind_off'));
+        expect(due('2026-10-23 15:00:00')).toEqual([]);
+    });
+
+    test('opted-in users are not marked as auto', () => {
+        joined(REMINDED, '2026-10-20 12:00:00');
+        setComebackReminder(REMINDED, true);
+        studied(REMINDED, '2026-10-22 18:00:00');
+        expect(due('2026-10-23 15:00:00')).toEqual([expect.objectContaining({ userId: REMINDED, auto: false })]);
     });
 });
 

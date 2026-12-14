@@ -141,7 +141,8 @@ describe('voice focus tracking', () => {
             const summary = first.send.mock.calls[0][0];
             expect(summary.embeds[0].data.description).toContain('-day streak');
             expect(summary.embeds[0].data.description).toContain('New to Pomo');
-            expect(summary.components[0].components.map(c => c.data.custom_id)).toEqual(['next_garden', 'next_remind']);
+            // A first-week user: the reminder leads the row (utils/nextSteps.js)
+            expect(summary.components[0].components.map(c => c.data.custom_id)).toEqual(['next_remind', 'next_garden']);
 
             createBackdatedVoiceSession('voice_dm_new', '2026-06-07 10:00:00');
             const second = fakeClient();
