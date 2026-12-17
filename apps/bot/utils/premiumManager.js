@@ -118,6 +118,23 @@ function consumeProStreakShield(userId) {
     return result.changes > 0;
 }
 
+/** How many Pro streak shields the user can spend right now (0 without full Pro). */
+function proStreakShieldsLeft(userId) {
+    if (!isFullPro(userId)) return 0;
+    refillProStreakShields(userId);
+    return db.prepare('SELECT streak_shields_remaining AS n FROM users WHERE discord_id = ?').get(userId)?.n || 0;
+}
+
+/** Spend `count` Pro streak shields at once, or none if there are fewer. Returns true when spent. */
+function consumeProStreakShields(userId, count) {
+    if (count <= 0) return true;
+    if (proStreakShieldsLeft(userId) < count) return false;
+    return db.prepare(`
+        UPDATE users SET streak_shields_remaining = streak_shields_remaining - ?
+        WHERE discord_id = ? AND streak_shields_remaining >= ?
+    `).run(count, userId, count).changes > 0;
+}
+
 /** The DM for a plan that just ended: trials and 30-day passes get their own. */
 function expiryDmKey(source, providerRef) {
     if (source === 'trial') return 'proTrialEndedDm';
@@ -176,6 +193,8 @@ module.exports = {
     isFullPro,
     getMaxGardenPlots,
     consumeProStreakShield,
+    consumeProStreakShields,
+    proStreakShieldsLeft,
     refillProStreakShields,
     expiryDmKey,
     startPremiumExpiryJob,

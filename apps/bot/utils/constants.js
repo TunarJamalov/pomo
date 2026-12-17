@@ -265,7 +265,7 @@ const MarketItems = {
     },
     streak_shield: {
         name: 'Daily Streak Shield',
-        description: 'Protects your streak once',
+        description: 'Covers one missed day of your streak; never expires',
         cost: 8,
         emoji: '🛡️',
     },

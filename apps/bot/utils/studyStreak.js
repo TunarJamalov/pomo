@@ -6,7 +6,7 @@
 const { db, updateUser, recordStreakBreak } = require('./database');
 const { getStreakProgress } = require('./streakPolicy');
 const { Pets } = require('./constants');
-const { consumeProStreakShield } = require('./premiumManager');
+const { consumeProStreakShields, proStreakShieldsLeft } = require('./premiumManager');
 
 const MS_PER_DAY = 86400000;
 
@@ -16,9 +16,10 @@ function toEpochDay(dateOnly) {
 
 /**
  * Update streak for a completed study session. When the user skipped days,
- * protection is tried in order: downtime grace, streak_shield item, Loyal Dog,
- * Pro streak shield. Returns { streak, protectedBy } where protectedBy is
- * null or one of 'item_shield' | 'loyal_dog' | 'pro_shield'.
+ * the downtime grace applies first; otherwise each missed day needs one
+ * protection (streak_shield items, then Loyal Dog, then Pro streak shields).
+ * Returns { streak, protectedBy, protectedDays } where protectedBy is null or
+ * the first source used: 'item_shield' | 'loyal_dog' | 'pro_shield'.
  */
 function applyStudyStreak(userId, user, activePet) {
     const today = new Date().toISOString().slice(0, 10);
@@ -26,6 +27,7 @@ function applyStudyStreak(userId, user, activePet) {
     const lastDay = toEpochDay(user.last_study_date);
     let streak = user.streak || 0;
     let protectedBy = null;
+    let protectedDays = 0;
 
     if (lastDay === todayDay) return { streak, protectedBy };
 
@@ -34,30 +36,15 @@ function applyStudyStreak(userId, user, activePet) {
     } else if (getStreakProgress(user).action === 'downtime_grace') {
         streak = getStreakProgress(user).streak;
     } else {
-        const shield = db.prepare(`
-            SELECT * FROM inventory
-            WHERE user_id = ? AND item_key = 'streak_shield' AND quantity > 0
-        `).get(userId);
-        const petInfo = activePet ? Pets[activePet.pet_key] : null;
-        const lastGuardDay = toEpochDay(user.last_loyal_dog_date);
-        const dogAvailable = petInfo?.special === 'streak_guard'
-            && (lastGuardDay === null || todayDay - lastGuardDay >= 7);
+        // Every missed day needs its own protection; a short supply breaks the streak and spends nothing
+        const missed = lastDay === null ? null : todayDay - lastDay - 1;
+        const plan = missed ? planStreakProtection(userId, user, activePet, todayDay, missed) : null;
 
-        if (lastDay !== null && shield) {
-            if (shield.quantity <= 1) {
-                db.prepare('DELETE FROM inventory WHERE id = ?').run(shield.id);
-            } else {
-                db.prepare('UPDATE inventory SET quantity = quantity - 1 WHERE id = ?').run(shield.id);
-            }
+        if (plan) {
+            spendStreakProtection(userId, plan, today);
             streak += 1;
-            protectedBy = 'item_shield';
-        } else if (lastDay !== null && dogAvailable) {
-            streak += 1;
-            updateUser(userId, { last_loyal_dog_date: today });
-            protectedBy = 'loyal_dog';
-        } else if (lastDay !== null && streak > 0 && consumeProStreakShield(userId)) {
-            streak += 1;
-            protectedBy = 'pro_shield';
+            protectedBy = plan.items ? 'item_shield' : plan.dog ? 'loyal_dog' : 'pro_shield';
+            protectedDays = missed;
         } else {
             const gapDays = lastDay === null ? null : todayDay - lastDay;
             recordStreakBreak(userId, user.streak, gapDays);
@@ -66,7 +53,46 @@ function applyStudyStreak(userId, user, activePet) {
     }
 
     updateUser(userId, { streak, last_study_date: today });
-    return { streak, protectedBy };
+    return { streak, protectedBy, protectedDays };
+}
+
+/**
+ * Which protections cover `missed` days, used in order: Streak Shield items, the Loyal Dog
+ * (one day, once a week), then Pro streak shields (only for a running streak).
+ * Returns { items, dog, pro } or null when they can't cover every missed day.
+ */
+function planStreakProtection(userId, user, activePet, todayDay, missed) {
+    const items = db.prepare(`
+        SELECT COALESCE(SUM(quantity), 0) AS n FROM inventory
+        WHERE user_id = ? AND item_key = 'streak_shield' AND quantity > 0
+    `).get(userId).n;
+    const petInfo = activePet ? Pets[activePet.pet_key] : null;
+    const lastGuardDay = toEpochDay(user.last_loyal_dog_date);
+    const dog = petInfo?.special === 'streak_guard' && (lastGuardDay === null || todayDay - lastGuardDay >= 7) ? 1 : 0;
+    const pro = (user.streak || 0) > 0 ? proStreakShieldsLeft(userId) : 0;
+    if (items + dog + pro < missed) return null;
+
+    const useItems = Math.min(items, missed);
+    const useDog = Math.min(dog, missed - useItems);
+    return { items: useItems, dog: useDog, pro: missed - useItems - useDog };
+}
+
+function spendStreakProtection(userId, plan, today) {
+    db.transaction(() => {
+        let left = plan.items;
+        const rows = db.prepare(`
+            SELECT id, quantity FROM inventory WHERE user_id = ? AND item_key = 'streak_shield' AND quantity > 0 ORDER BY id
+        `).all(userId);
+        for (const row of rows) {
+            if (left <= 0) break;
+            const take = Math.min(row.quantity, left);
+            if (take === row.quantity) db.prepare('DELETE FROM inventory WHERE id = ?').run(row.id);
+            else db.prepare('UPDATE inventory SET quantity = quantity - ? WHERE id = ?').run(take, row.id);
+            left -= take;
+        }
+        if (plan.dog) updateUser(userId, { last_loyal_dog_date: today });
+        if (plan.pro) consumeProStreakShields(userId, plan.pro);
+    })();
 }
 
 /**
