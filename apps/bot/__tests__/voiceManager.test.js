@@ -124,6 +124,36 @@ describe('voice focus tracking', () => {
             return { client, send };
         }
 
+        test('regulars see the Pro trial on the summary, at most once a week, only while sales are open', async () => {
+            const finish = async (user, day) => {
+                createBackdatedVoiceSession(user, `2026-06-${day} 10:00:00`);
+                const { client, send } = fakeClient();
+                await finishVoiceSession(client, user, 'guild_voice', { endedAt: `2026-06-${day} 10:50:00` });
+                const summary = send.mock.calls[0][0];
+                return {
+                    text: summary.embeds[0].data.description,
+                    ids: summary.components[0].components.map(c => c.data.custom_id),
+                };
+            };
+            process.env.PRO_SALES_OPEN = 'true';
+            try {
+                expect((await finish('voice_trial', '10')).ids).not.toContain('pro_trial_start');
+                expect((await finish('voice_trial', '11')).ids).not.toContain('pro_trial_start');
+                const third = await finish('voice_trial', '12');
+                expect(third.ids).toContain('pro_trial_start');
+                expect(third.text).toContain('Pomo Pro free for 7 days');
+                // Shown this week already
+                expect((await finish('voice_trial', '13')).ids).not.toContain('pro_trial_start');
+
+                delete process.env.PRO_SALES_OPEN;
+                await finish('voice_closed', '14');
+                await finish('voice_closed', '15');
+                expect((await finish('voice_closed', '16')).ids).not.toContain('pro_trial_start');
+            } finally {
+                delete process.env.PRO_SALES_OPEN;
+            }
+        });
+
         test('members get a summary DM by default', async () => {
             createBackdatedVoiceSession('voice_dm_on', '2026-06-06 10:00:00');
             const { client, send } = fakeClient();

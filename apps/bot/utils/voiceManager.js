@@ -608,16 +608,48 @@ async function sendVoiceSummary(client, userId, result) {
         description += `\n\n${t(language, 'voiceFirstSessionTip')}`;
     }
 
+    const trial = counted && takeVoiceTrialOffer(userId);
+    if (trial) description += `\n\n${t(language, 'voiceTrialLine')}`;
+
     const embed = new EmbedBuilder()
         .setColor(Colors.SUCCESS)
         .setTitle(t(language, 'voiceStudyCompleteTitle'))
         .setDescription(description)
         .setTimestamp();
-    const components = counted
-        ? [require('./nextSteps').buildNextStepsRow({ user_id: userId }, language, { again: false })]
-        : [];
+    const components = [];
+    if (counted) {
+        const row = require('./nextSteps').buildNextStepsRow({ user_id: userId }, language, { again: false });
+        if (trial) row.addComponents(require('./proTrial').proTrialButton(language));
+        components.push(row);
+    }
 
     await user.send({ embeds: [embed], components }).catch(() => {});
+}
+
+const VOICE_TRIAL_MIN_SESSIONS = 3;
+const VOICE_TRIAL_MAX_SHOWS = 4;
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/**
+ * Most focus time is voice, and voice members never run /premium, so a regular
+ * (3+ counted voice sessions) sees the Pro trial on the summary: once a week at
+ * most, 4 times in all, only while the trial is on offer to them. Logged to
+ * upsell_log as VOICE_TRIAL.
+ */
+function takeVoiceTrialOffer(userId, now = Date.now()) {
+    if (!require('./proTrial').isProTrialAvailable(userId)) return false;
+    const { db } = require('./database');
+    const sessions = db.prepare(`
+        SELECT COUNT(*) AS n FROM voice_sessions WHERE user_id = ? AND status = 'completed' AND credited_minutes >= 10
+    `).get(userId).n;
+    if (sessions < VOICE_TRIAL_MIN_SESSIONS) return false;
+    const shown = db.prepare(`
+        SELECT COUNT(*) AS n, MAX(shown_at) AS last FROM upsell_log WHERE user_id = ? AND upsell_type = 'VOICE_TRIAL'
+    `).get(userId);
+    if (shown.n >= VOICE_TRIAL_MAX_SHOWS) return false;
+    if (shown.last && now - parseSqliteDate(shown.last).getTime() < WEEK_MS) return false;
+    db.prepare("INSERT INTO upsell_log (user_id, upsell_type, shown_at) VALUES (?, 'VOICE_TRIAL', datetime('now'))").run(userId);
+    return true;
 }
 
 function getGuildLanguage(guildId) {
