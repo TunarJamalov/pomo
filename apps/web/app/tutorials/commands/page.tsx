@@ -97,6 +97,8 @@ export default function CommandsPage() {
         { cmd: "/setup start", desc: "Configure voice tracking and weekly reports for the server." },
         { cmd: "/serverstats", desc: "View private server activity, usage trends, and setup insights." },
         { cmd: "/goal setup", desc: "Enable a recurring weekly server focus challenge." },
+        { cmd: "/focusroles add", desc: "Give a role automatically for all-time focus hours, hours in the last 7 days, or days studied (consistency). Pomo takes weekly and day roles back when members drop below." },
+        { cmd: "/focusroles list / remove / sync", desc: "See, remove or refresh the server's focus roles. Pomo needs Manage Roles, with its role above them." },
         { cmd: "/ambient", desc: "Get ambient study sounds (rain, café, lo-fi, etc.)." },
         { cmd: "/help", desc: "View the full command reference inside Discord." },
         { cmd: "/credits", desc: "Meet the PomoBot team." },
