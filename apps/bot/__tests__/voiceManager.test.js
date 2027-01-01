@@ -304,3 +304,40 @@ describe('study room permission failures', () => {
         warn.mockRestore();
     });
 });
+
+describe('dynamic study rooms', () => {
+    const { ChannelType, PermissionFlagsBits } = require('discord.js');
+    const { isBotStudyRoom } = require('../utils/voiceManager');
+    const { db: database } = require('../utils/database');
+    const BOT = 'room_bot';
+    const settings = { studyroom_category_id: 'room_cat', studyroom_trigger_id: 'room_trigger' };
+    const allow = perms => ({ has: p => perms.includes(p) });
+    const channel = (id, name, overwrites) => {
+        const cache = new Map(overwrites.map(o => [o.id, o]));
+        cache.some = fn => [...cache.values()].some(fn);
+        return { id, name, type: ChannelType.GuildVoice, parentId: 'room_cat', guildId: 'room_guild', permissionOverwrites: { cache } };
+    };
+    const botOverwrite = { id: BOT, type: 1, allow: allow([PermissionFlagsBits.ManageChannels]) };
+
+    test('an admin channel moved into the category and synced to it is never taken for a room', () => {
+        // It inherited the category's overwrites, the bot's among them
+        const moved = channel('room_admin', 'Silent Study', [botOverwrite, { id: 'room_guild', type: 0, allow: allow([]) }]);
+        expect(isBotStudyRoom(moved, settings, BOT)).toBe(false);
+        const redDot = channel('room_admin2', "🔴 Staff's Room", [botOverwrite]);
+        expect(isBotStudyRoom(redDot, settings, BOT)).toBe(false);
+    });
+
+    test('rooms Pomo made before they were recorded are still cleaned up', () => {
+        const legacy = channel('room_legacy', "🔴 ana's Room", [
+            botOverwrite,
+            { id: 'room_owner', type: 1, allow: allow([PermissionFlagsBits.ManageChannels]) },
+        ]);
+        expect(isBotStudyRoom(legacy, settings, BOT)).toBe(true);
+    });
+
+    test('a recorded room counts whatever its name; the trigger never does', () => {
+        database.prepare("INSERT OR IGNORE INTO study_rooms (channel_id, guild_id, owner_id) VALUES ('room_rec', 'room_guild', 'room_owner')").run();
+        expect(isBotStudyRoom(channel('room_rec', 'Renamed by owner', []), settings, BOT)).toBe(true);
+        expect(isBotStudyRoom(channel('room_trigger', '➕ Create room', [botOverwrite]), settings, BOT)).toBe(false);
+    });
+});

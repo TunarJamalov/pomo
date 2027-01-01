@@ -224,20 +224,55 @@ async function finishVoiceSession(client, userId, guildId, options = {}) {
     };
 }
 
+// Every room Pomo creates is recorded, and only recorded rooms are ever deleted.
+// (Matching on the bot's permission overwrite wasn't enough: channels moved into
+// the study-room category and synced to it inherit that overwrite, and got deleted.)
+db.exec(`
+    CREATE TABLE IF NOT EXISTS study_rooms (
+        channel_id TEXT PRIMARY KEY,
+        guild_id TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now'))
+    )
+`);
+
+const recordStudyRoom = (channel, ownerId) => db.prepare(
+    'INSERT OR IGNORE INTO study_rooms (channel_id, guild_id, owner_id) VALUES (?, ?, ?)',
+).run(channel.id, channel.guildId || channel.guild?.id, ownerId);
+const forgetStudyRoom = channelId => db.prepare('DELETE FROM study_rooms WHERE channel_id = ?').run(channelId);
+const studyRoomOwner = channelId => db.prepare('SELECT owner_id FROM study_rooms WHERE channel_id = ?').get(channelId)?.owner_id || null;
+
+const LEGACY_ROOM_NAME = /^🔴 .+'s Room$/u;
+const MEMBER_OVERWRITE = 1; // OverwriteType.Member
+
 /**
- * A room the bot created for a member: inside the study-room category, not the
- * trigger, and carrying the bot's own permission overwrite. Only these are ever
- * deleted, so admins' own channels (even ones named with 🔴) are never touched.
+ * A room made before rooms were recorded: Pomo's name, Pomo's overwrite and an
+ * owner overwrite with Manage Channels. A channel that only inherited the
+ * category's permissions has no member overwrite like that.
+ */
+function isLegacyStudyRoom(channel, settings, botId) {
+    const overwrites = channel.permissionOverwrites?.cache;
+    return Boolean(
+        settings?.studyroom_category_id
+        && channel.parentId === settings.studyroom_category_id
+        && LEGACY_ROOM_NAME.test(channel.name || '')
+        && overwrites?.has(botId)
+        && overwrites.some(o => o.type === MEMBER_OVERWRITE && o.id !== botId && o.allow?.has(PermissionFlagsBits.ManageChannels))
+    );
+}
+
+/**
+ * A room the bot created for a member. Only these are ever deleted, so admins'
+ * own channels, even ones moved into the study-room category, are never touched.
  */
 function isBotStudyRoom(channel, settings, botId) {
-    return Boolean(
-        channel
-        && channel.type === ChannelType.GuildVoice
-        && settings?.studyroom_category_id
-        && channel.parentId === settings.studyroom_category_id
-        && channel.id !== settings.studyroom_trigger_id
-        && channel.permissionOverwrites.cache.has(botId)
-    );
+    if (!channel || channel.type !== ChannelType.GuildVoice || channel.id === settings?.studyroom_trigger_id) return false;
+    return Boolean(studyRoomOwner(channel.id)) || isLegacyStudyRoom(channel, settings, botId);
+}
+
+async function deleteStudyRoom(channel, reason) {
+    await channel.delete(reason);
+    forgetStudyRoom(channel.id);
 }
 
 // Missing permissions repeat on every join, so warn per guild/member at most this often
@@ -279,7 +314,7 @@ async function handleStudyRooms(guild, member, oldState, newState) {
         try {
             const oldChannel = await guild.channels.fetch(oldState.channelId).catch(() => null);
             if (isBotStudyRoom(oldChannel, settings, botId) && oldChannel.members.size === 0) {
-                await oldChannel.delete('Dynamic study room became empty');
+                await deleteStudyRoom(oldChannel, 'Dynamic study room became empty');
             }
         } catch (_) { /* already deleted */ }
     }
@@ -290,7 +325,8 @@ async function handleStudyRooms(guild, member, oldState, newState) {
 
     try {
         const isOwnRoom = c => isBotStudyRoom(c, settings, botId)
-            && c.permissionOverwrites.cache.get(member.id)?.allow.has(PermissionFlagsBits.ManageChannels);
+            && (studyRoomOwner(c.id) === member.id
+                || c.permissionOverwrites.cache.get(member.id)?.allow.has(PermissionFlagsBits.ManageChannels));
         let room = guild.channels.cache.find(isOwnRoom);
         if (!room) {
             const rooms = await guild.channels.fetch().catch(() => null);
@@ -308,6 +344,7 @@ async function handleStudyRooms(guild, member, oldState, newState) {
                     { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.MoveMembers] },
                 ],
             });
+            recordStudyRoom(room, member.id);
             console.log(`[VOICE] Auto-created study room ${room.id} for ${member.id}`);
         }
 
@@ -321,7 +358,7 @@ async function handleStudyRooms(guild, member, oldState, newState) {
             try {
                 const c = await guild.channels.fetch(roomId).catch(() => null);
                 if (isBotStudyRoom(c, settings, botId) && c.members.size === 0) {
-                    await c.delete('Study room was empty for 5 minutes');
+                    await deleteStudyRoom(c, 'Study room was empty for 5 minutes');
                 }
             } catch (_) {}
         }, 5 * 60 * 1000);
@@ -681,4 +718,5 @@ module.exports = {
     parseSqliteDate,
     toSqliteDate,
     reportStudyRoomFailure,
+    isBotStudyRoom,
 };
